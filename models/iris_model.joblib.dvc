@@ -1,0 +1,5 @@
+outs:
+- md5: c59938bf96a55029528b8d3ce280da14
+  size: 3121
+  hash: md5
+  path: iris_model.joblib
