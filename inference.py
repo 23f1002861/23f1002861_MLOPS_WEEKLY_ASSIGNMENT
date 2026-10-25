@@ -7,7 +7,7 @@ import pandas as pd
 from google.cloud import storage
 from sklearn.metrics import accuracy_score
 
-BUCKET_NAME = "iris-mlops-week1-23f1002861-2026"
+BUCKET_NAME = "iris-mlops-week3-23f1002861-2026"
 
 client = storage.Client()
 bucket = client.bucket(BUCKET_NAME)
