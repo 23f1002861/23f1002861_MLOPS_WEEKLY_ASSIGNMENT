@@ -1,0 +1,21 @@
+/dvc_test.txt
+
+# Python generated files
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Generated evaluation and model files
+eval.csv
+iris_feast_model.joblib
+
+# Feast generated local databases
+feature_repo/iris_feature_store/feature_repo/data/registry.db
+feature_repo/iris_feature_store/feature_repo/data/online_store.db
+
+# Temporary backup
+feature_repo/iris_feature_store/feature_repo/feature_definitions.py.backup
+
+# Separate nested Git repository
+/23f1002861_MLOPS_WEEKLY_ASSIGNMENT/

@@ -1,0 +1,4 @@
+[core]
+    remote = myremote
+['remote "myremote"']
+    url = gs://iris-mlops-week2-23f1002861-2026/dvc-storage
