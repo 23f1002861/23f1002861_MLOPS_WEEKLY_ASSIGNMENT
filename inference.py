@@ -1,80 +1,108 @@
 import os
-import tempfile
-from datetime import datetime, timezone
-
-import joblib
 import pandas as pd
-from google.cloud import storage
-from sklearn.metrics import accuracy_score
+import mlflow
+import mlflow.sklearn
 
-BUCKET_NAME = "iris-mlops-week3-23f1002861-2026"
-
-client = storage.Client()
-bucket = client.bucket(BUCKET_NAME)
-
-# Find the latest trained model
-model_blobs = list(
-    client.list_blobs(BUCKET_NAME, prefix="artifacts/train_")
+from mlflow.tracking import MlflowClient
+from sklearn.model_selection import train_test_split
+from sklearn.metrics import (
+    accuracy_score,
+    precision_score,
+    recall_score,
+    f1_score
 )
-model_blobs = [
-    b for b in model_blobs if b.name.endswith("/model.joblib")
-]
 
-if not model_blobs:
-    raise RuntimeError("No trained model found in GCS.")
+# 1. Connect to MLflow
+mlflow.set_tracking_uri("http://127.0.0.1:5000")
 
-latest_model_blob = max(model_blobs, key=lambda b: b.time_created)
+# 2. Fetch the champion model from Model Registry
+model_name = "IrisClassifier"
+model_alias = "champion"
 
-# Download the model
-with tempfile.TemporaryDirectory() as temp_dir:
-    model_path = os.path.join(temp_dir, "model.joblib")
-    latest_model_blob.download_to_filename(model_path)
-    model = joblib.load(model_path)
+model = mlflow.sklearn.load_model(
+    f"models:/{model_name}@{model_alias}"
+)
 
-    # Download evaluation data
-    eval_blob = bucket.blob("data/eval.csv")
-    eval_path = os.path.join(temp_dir, "eval.csv")
-    eval_blob.download_to_filename(eval_path)
-    eval_df = pd.read_csv(eval_path)
+# Get registered model version
+client = MlflowClient()
+model_version = client.get_model_version_by_alias(
+    model_name, model_alias
+)
 
-    X_eval = eval_df.drop(columns=["species"])
-    y_eval = eval_df["species"]
+# 3. Load dataset
+data = pd.read_csv("data/iris.csv")
 
-    # Make predictions
-    predictions = model.predict(X_eval)
-    accuracy = accuracy_score(y_eval, predictions)
+X = data.drop(columns=["species"])
+y = data["species"]
 
-    results = pd.DataFrame({
-        "actual_species": y_eval,
-        "predicted_species": predictions,
-    })
+# 4. Recreate the same test split used during training
+_, X_test, _, y_test = train_test_split(
+    X,
+    y,
+    test_size=0.2,
+    random_state=42,
+    stratify=y
+)
 
-    timestamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
-    prefix = f"artifacts/inference_{timestamp}"
+# 5. Make predictions
+predictions = model.predict(X_test)
 
-    results_path = os.path.join(temp_dir, "predictions.csv")
-    results.to_csv(results_path, index=False)
+# 6. Calculate evaluation metrics
+metrics = {
+    "accuracy": accuracy_score(y_test, predictions),
+    "precision": precision_score(
+        y_test, predictions, average="macro", zero_division=0
+    ),
+    "recall": recall_score(
+        y_test, predictions, average="macro", zero_division=0
+    ),
+    "f1_score": f1_score(
+        y_test, predictions, average="macro", zero_division=0
+    )
+}
 
-    bucket.blob(
-        f"{prefix}/predictions.csv"
-    ).upload_from_filename(results_path)
+# 7. Save predictions and metrics
+os.makedirs("outputs", exist_ok=True)
 
-    metrics = pd.DataFrame([{
-        "timestamp_utc": timestamp,
-        "model_gcs_path": f"gs://{BUCKET_NAME}/{latest_model_blob.name}",
-        "evaluation_rows": len(eval_df),
-        "accuracy": accuracy,
-    }])
+results = pd.DataFrame({
+    "actual_species": y_test.values,
+    "predicted_species": predictions
+})
 
-    metrics_path = os.path.join(temp_dir, "metrics.csv")
-    metrics.to_csv(metrics_path, index=False)
+results.to_csv("outputs/predictions.csv", index=False)
 
-    bucket.blob(
-        f"{prefix}/metrics.csv"
-    ).upload_from_filename(metrics_path)
+metrics_df = pd.DataFrame([{
+    "model_name": model_name,
+    "model_version": model_version.version,
+    "model_alias": model_alias,
+    "evaluation_rows": len(X_test),
+    **metrics
+}])
 
-print("Inference completed successfully.")
-print("Model used:", latest_model_blob.name)
-print("Evaluation rows:", len(eval_df))
-print("Accuracy:", round(accuracy, 4))
-print("Results folder:", f"gs://{BUCKET_NAME}/{prefix}/")
+metrics_df.to_csv("outputs/metrics.csv", index=False)
+
+# 8. Log evaluation results to MLflow
+mlflow.set_experiment("Iris_Model_Evaluation")
+
+with mlflow.start_run(run_name="champion_model_evaluation"):
+    mlflow.log_param("model_name", model_name)
+    mlflow.log_param("model_version", model_version.version)
+    mlflow.log_param("model_alias", model_alias)
+    mlflow.log_metrics(metrics)
+
+    mlflow.log_artifact("outputs/predictions.csv")
+    mlflow.log_artifact("outputs/metrics.csv")
+
+# 9. Display results
+print("\n========== MODEL EVALUATION ==========")
+print("Model:", model_name)
+print("Version:", model_version.version)
+print("Alias:", model_alias)
+print("Evaluation rows:", len(X_test))
+
+for metric, value in metrics.items():
+    print(f"{metric}: {value:.4f}")
+
+print("\nPredictions saved: outputs/predictions.csv")
+print("Metrics saved: outputs/metrics.csv")
+print("======================================")

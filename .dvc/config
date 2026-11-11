@@ -1,4 +1,6 @@
 [core]
-    remote = myremote
+    remote = week5remote
 ['remote "myremote"']
     url = gs://iris-mlops-week2-23f1002861-2026/dvc-storage
+['remote "week5remote"']
+    url = gs://iris-mlops-week5-23f1002861-2026/dvc-storage
