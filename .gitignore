@@ -31,3 +31,11 @@ models/*.joblib
 
 # Old test artifact
 dvc_test.txt
+
+# Week 7 MLOps runtime logs
+api.log
+mlflow_server.log
+*.log
+
+# Local environment and cache
+.pytest_cache/
