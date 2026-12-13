@@ -1,0 +1,10 @@
+{
+  "v1": {
+    "model": "projects/384737127093/locations/us/models/163607330213068800@1",
+    "endpoint": "projects/384737127093/locations/us/endpoints/4342490387575734272"
+  },
+  "v2": {
+    "model": "projects/384737127093/locations/us/models/7081136357854150656@1",
+    "endpoint": "projects/384737127093/locations/us/endpoints/2824777313151877120"
+  }
+}
